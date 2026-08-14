@@ -1,0 +1,140 @@
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/Fdhlnn23/NapoleonUI/refs/heads/main/NPLN-UIv4.lua"))()
+
+local Window = Library:Window({
+    Title    = "Napoleon UI - Steal An Egg",
+    Footer   = "Steal An Egg",
+    Color    = Color3.fromRGB(81, 66, 255),
+    Color2   = Color3.fromRGB(0, 0, 14),
+    ["Tab Width"] = 130,
+    Image      = "111895858615511",
+    WindowIMG  = "91334002283698",
+    LogoHUB    = "136289055140268"
+})
+
+local MainTab = Window:AddTab({ Name = "Main", Icon = "home" })
+local AutoTab = Window:AddTab({ Name = "Auto", Icon = "rod" })
+local MiscTab = Window:AddTab({ Name = "Misc", Icon = "settings" })
+
+local MainSection = MainTab:AddSection("Main Features")
+local AutoSection = AutoTab:AddSection("Auto Features")
+local MiscSection = MiscTab:AddSection("Miscellaneous")
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+_G.AutoGiftTarget = nil
+_G.AutoGiftRarity = nil
+_G.AutoGiftEnabled = false
+
+local Assets = nil
+pcall(function()
+    Assets = require(ReplicatedStorage:WaitForChild("Directory"):WaitForChild("Assets"))
+end)
+
+local function GetItemRarity(tool)
+    if not tool:IsA("Tool") then return "Unknown" end
+    local category = tool:GetAttribute("Category")
+    if category and Assets and Assets.Directory and Assets.Directory[category] and Assets.Directory[category].Rarity then
+        local rarityObj = Assets.Directory[category].Rarity
+        return rarityObj.DisplayName or rarityObj._id or rarityObj.Name or "Unknown"
+    end
+    return "Unknown"
+end
+
+-- Player Dropdown
+local PlayerDropdown = MainSection:AddDropdown({
+    Title = "Target Player",
+    Default = "None",
+    Options = {"None"},
+    Multi = false,
+    Callback = function(Value)
+        _G.AutoGiftTarget = Value
+    end
+})
+
+-- Rarity Dropdown
+local rarityList = {"None", "All", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Cosmic", "Secret", "Eternal", "Divine"}
+
+local RarityDropdown = MainSection:AddDropdown({
+    Title = "Rarity List to Gift",
+    Default = "None",
+    Options = rarityList,
+    Multi = false,
+    Callback = function(Value)
+        _G.AutoGiftRarity = Value
+    end
+})
+
+local function UpdatePlayers()
+    local pList = {"None"}
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then
+            table.insert(pList, p.Name)
+        end
+    end
+    pcall(function() PlayerDropdown:SetValues(pList, pList[1]) end)
+end
+
+Players.PlayerAdded:Connect(UpdatePlayers)
+Players.PlayerRemoving:Connect(UpdatePlayers)
+UpdatePlayers()
+
+MainSection:AddButton({
+    Title = "Refresh Player List",
+    Callback = function()
+        UpdatePlayers()
+    end
+})
+
+MainSection:AddToggle({
+    Title = "Auto Gift Selected Item",
+    Default = false,
+    Callback = function(Value)
+        _G.AutoGiftEnabled = Value
+    end
+})
+
+task.spawn(function()
+    while task.wait(0.5) do
+        if _G.AutoGiftEnabled and _G.AutoGiftTarget and _G.AutoGiftTarget ~= "None" and _G.AutoGiftRarity and _G.AutoGiftRarity ~= "None" then
+            local targetPlayer = Players:FindFirstChild(_G.AutoGiftTarget)
+            if targetPlayer then
+                local toolToGift = nil
+                -- Check Backpack
+                if LocalPlayer:FindFirstChild("Backpack") then
+                    for _, tool in pairs(LocalPlayer.Backpack:GetChildren()) do
+                        if _G.AutoGiftRarity == "All" or GetItemRarity(tool) == _G.AutoGiftRarity then
+                            toolToGift = tool
+                            break
+                        end
+                    end
+                end
+                -- Check Character if not found
+                if not toolToGift and LocalPlayer.Character then
+                    for _, tool in pairs(LocalPlayer.Character:GetChildren()) do
+                        if _G.AutoGiftRarity == "All" or GetItemRarity(tool) == _G.AutoGiftRarity then
+                            toolToGift = tool
+                            break
+                        end
+                    end
+                end
+                
+                if toolToGift and toolToGift:IsA("Tool") then
+                    local success, err = pcall(function()
+                        if toolToGift.Parent ~= LocalPlayer.Character then
+                            toolToGift.Parent = LocalPlayer.Character -- Equip tool to gift it
+                            task.wait(0.2)
+                        end
+                        local remote = ReplicatedStorage:FindFirstChild("Network") and ReplicatedStorage.Network:FindFirstChild("Gifting: Send Request")
+                        if remote and remote:IsA("RemoteFunction") then
+                            -- This InvokeServer call will yield until the receiver responds (accepts or declines)
+                            remote:InvokeServer(targetPlayer.UserId)
+                        end
+                    end)
+                end
+            end
+        end
+    end
+end)
