@@ -89,11 +89,16 @@ MainSection:AddButton({
     end
 })
 
+local failedGifts = {}
+
 MainSection:AddToggle({
     Title = "Auto Gift Selected Item",
     Default = false,
     Callback = function(Value)
         _G.AutoGiftEnabled = Value
+        if not Value then
+            table.clear(failedGifts)
+        end
     end
 })
 
@@ -106,7 +111,7 @@ task.spawn(function()
                 -- Check Backpack
                 if LocalPlayer:FindFirstChild("Backpack") then
                     for _, tool in pairs(LocalPlayer.Backpack:GetChildren()) do
-                        if _G.AutoGiftRarity == "All" or GetItemRarity(tool) == _G.AutoGiftRarity then
+                        if tool:IsA("Tool") and not failedGifts[tool] and (_G.AutoGiftRarity == "All" or GetItemRarity(tool) == _G.AutoGiftRarity) then
                             toolToGift = tool
                             break
                         end
@@ -115,7 +120,7 @@ task.spawn(function()
                 -- Check Character if not found
                 if not toolToGift and LocalPlayer.Character then
                     for _, tool in pairs(LocalPlayer.Character:GetChildren()) do
-                        if _G.AutoGiftRarity == "All" or GetItemRarity(tool) == _G.AutoGiftRarity then
+                        if tool:IsA("Tool") and not failedGifts[tool] and (_G.AutoGiftRarity == "All" or GetItemRarity(tool) == _G.AutoGiftRarity) then
                             toolToGift = tool
                             break
                         end
@@ -134,6 +139,13 @@ task.spawn(function()
                             remote:InvokeServer(targetPlayer.UserId)
                         end
                     end)
+                    
+                    -- If the tool is still in our inventory after the request finishes, it means
+                    -- it was either declined, the server rejected it (locked/untradeable), or it errored.
+                    -- We blacklist it so we don't get permanently stuck trying to gift this exact same item.
+                    if toolToGift.Parent then
+                        failedGifts[toolToGift] = true
+                    end
                 end
             end
         end
