@@ -27,6 +27,7 @@ local RunService = game:GetService("RunService")
 _G.AutoGiftTarget = nil
 _G.AutoGiftRarity = nil
 _G.AutoGiftEnabled = false
+_G.AutoAcceptGift = false
 
 local Assets = nil
 pcall(function()
@@ -137,4 +138,31 @@ task.spawn(function()
             end
         end
     end
+end)
+
+AutoSection:AddToggle({
+    Title = "Auto Accept Gift",
+    Default = false,
+    Callback = function(Value)
+        _G.AutoAcceptGift = Value
+    end
+})
+
+pcall(function()
+    local networkFolder = ReplicatedStorage:WaitForChild("Network")
+    local giftRequestEvent = networkFolder:WaitForChild("Gifting: Request")
+    
+    giftRequestEvent.OnClientEvent:Connect(function(senderName, senderId, message, uuid)
+        if _G.AutoAcceptGift then
+            task.spawn(function()
+                pcall(function()
+                    local responseRemote = networkFolder:FindFirstChild("Gifting: Response")
+                    if responseRemote and responseRemote:IsA("RemoteFunction") then
+                        -- Auto accept the gift!
+                        responseRemote:InvokeServer(senderId, uuid, true)
+                    end
+                end)
+            end)
+        end
+    end)
 end)
